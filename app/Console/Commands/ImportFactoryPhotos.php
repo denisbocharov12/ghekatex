@@ -29,8 +29,10 @@ use Spatie\MediaLibrary\HasMedia;
 class ImportFactoryPhotos extends Command
 {
     protected $signature = 'media:factory
-        {source? : Каталог со съёмкой; без него берутся уже подготовленные кадры}
-        {--width=2000 : Длинная сторона подготовленного кадра}';
+        {source? : Каталог с цветной съёмкой; без него берутся уже подготовленные кадры}
+        {--bw= : Каталог с чёрно-белой съёмкой}
+        {--width=3200 : Длинная сторона подготовленного кадра}
+        {--quality=92 : Качество JPEG}';
 
     protected $description = 'Разложить фотографии с фабрики по записям сайта';
 
@@ -77,35 +79,41 @@ class ImportFactoryPhotos extends Command
         });
 
         $width = (int) $this->option('width');
+        $bw = $this->option('bw');
         $bar = $this->output->createProgressBar(count($names));
 
-        foreach (array_keys($names) as $name) {
-            $target = $this->ready.'/'.$name.'.jpg';
+        foreach (array_keys($names) as $reference) {
+            // `bw:` отправляет за кадром в чёрно-белую серию
+            $monochrome = str_starts_with($reference, 'bw:');
+            $name = $monochrome ? substr($reference, 3) : $reference;
+            $directory = $monochrome ? $bw : $source;
+
+            $target = $this->ready.'/'.($monochrome ? 'bw-' : '').$name.'.jpg';
 
             if (is_file($target)) {
-                $this->prepared[$name] = $target;
+                $this->prepared[$reference] = $target;
                 $bar->advance();
 
                 continue;
             }
 
-            if ($source === null) {
+            if ($directory === null) {
                 $bar->advance();
 
                 continue;
             }
 
-            $original = rtrim($source, '/\\').'/'.$name.'.jpg';
+            $original = rtrim($directory, '/\\').'/'.$name.'.jpg';
 
             if (! is_file($original)) {
-                $this->warn(' нет исходника: '.$name);
+                $this->warn(' нет исходника: '.$reference);
                 $bar->advance();
 
                 continue;
             }
 
             if ($this->resize($original, $target, $width)) {
-                $this->prepared[$name] = $target;
+                $this->prepared[$reference] = $target;
             }
 
             $bar->advance();
@@ -135,7 +143,7 @@ class ImportFactoryPhotos extends Command
 
         $canvas = imagecreatetruecolor($dw, $dh);
         imagecopyresampled($canvas, $image, 0, 0, 0, 0, $dw, $dh, $sw, $sh);
-        imagejpeg($canvas, $to, 82);
+        imagejpeg($canvas, $to, (int) $this->option('quality'));
 
         imagedestroy($canvas);
         imagedestroy($image);
